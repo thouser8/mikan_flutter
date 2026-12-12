@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod/experimental/mutation.dart';
 
 import 'package:mikan/res/assets.gen.dart';
+import 'package:mikan/core/common/consts.dart';
 import 'package:mikan/core/common/extension.dart';
 import 'package:mikan/core/common/kit.dart';
 import 'package:mikan/core/models/record_details.dart';
@@ -267,10 +268,7 @@ class _RecordPageState extends ConsumerState<RecordPage> {
                 },
                 customWidgetBuilder: (element) {
                   if (element.localName == 'img') {
-                    final String? src = element.attributes['src'];
-                    if (src.isNotBlank) {
-                      return _buildImageWidget(src!);
-                    }
+                    return _buildIntroImage(element.attributes['src'], element.attributes['alt']);
                   }
                   return null;
                 },
@@ -325,7 +323,84 @@ class _RecordPageState extends ConsumerState<RecordPage> {
     );
   }
 
-  Widget _buildImageWidget(String url) {
+  /// Turns an `<img>` from the 概况简介 HTML into a widget.
+  ///
+  /// Two things bite here that a naive `Image(url)` ignores:
+  ///
+  /// * Descriptions carry root-relative sources such as
+  ///   `/images/SSWJ/sswj8_lg.jpg`, which have to be resolved against the
+  ///   active mirror before any loader can fetch them.
+  /// * The badge images that sit behind most link rows
+  ///   (`<a href=...><img src=...svg></a>`) are SVG, and pixa only decodes
+  ///   jpeg/png/gif/webp. Decoding them fails, so the link row used to come
+  ///   out as a blown-up broken placeholder. Render the alt text as a compact
+  ///   label instead — the anchor keeps working through `onTapUrl`.
+  Widget? _buildIntroImage(String? src, String? alt) {
+    final url = _resolveIntroImageUrl(src);
+    if (url == null) {
+      return null;
+    }
+    if (_isSvgSource(url)) {
+      final label = alt.isNotBlank ? alt!.trim() : (Uri.tryParse(url)?.host ?? '');
+      return label.isBlank ? const SizedBox.shrink() : _buildIntroLinkLabel(label);
+    }
+    return _buildImageWidget(url, alt: alt);
+  }
+
+  String? _resolveIntroImageUrl(String? src) {
+    if (src == null || src.isBlank) {
+      return null;
+    }
+    final raw = src.trim();
+    if (raw.startsWith('data:')) {
+      return raw;
+    }
+    if (raw.startsWith('//')) {
+      return 'https:$raw';
+    }
+    final uri = Uri.tryParse(raw);
+    if (uri == null) {
+      return null;
+    }
+    if (uri.hasScheme) {
+      return raw;
+    }
+    final base = Uri.tryParse(MikanUrls.baseUrl);
+    if (base == null) {
+      return null;
+    }
+    return base.resolveUri(uri).toString();
+  }
+
+  bool _isSvgSource(String url) {
+    if (url.startsWith('data:')) {
+      return url.startsWith('data:image/svg');
+    }
+    return (Uri.tryParse(url)?.path ?? '').toLowerCase().endsWith('.svg');
+  }
+
+  /// Compact inline label used where an image cannot be decoded.
+  Widget _buildIntroLinkLabel(String label) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 4.0, top: 2.0, bottom: 2.0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.secondaryContainer,
+          borderRadius: const BorderRadius.all(Radius.circular(6.0)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+          child: Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSecondaryContainer),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageWidget(String url, {String? alt}) {
     final placeholder = AspectRatio(
       aspectRatio: 16 / 9,
       child: Container(
@@ -348,7 +423,11 @@ class _RecordPageState extends ConsumerState<RecordPage> {
         image: pixaNetworkProvider(url, targetWidth: (screenWidth * dpr).round()),
         fit: BoxFit.fitWidth,
         frameBuilder: (_, child, frame, __) => frame == null ? placeholder : child,
-        errorBuilder: (_, __, ___) => placeholder,
+        // A 16:9 block for a failed inline image tears the paragraph apart, so
+        // fall back to a compact label like the unsupported-format path above.
+        errorBuilder: (_, __, ___) => _buildIntroLinkLabel(
+          alt.isNotBlank ? alt!.trim() : '图片加载失败',
+        ),
       ),
     );
   }
