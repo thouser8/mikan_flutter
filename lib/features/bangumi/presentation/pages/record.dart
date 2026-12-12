@@ -7,7 +7,6 @@ import 'package:ff_annotation_route_core/ff_annotation_route_core.dart';
 @FFAutoImport()
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
-import 'package:pixa/pixa.dart';
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod/experimental/mutation.dart';
@@ -335,11 +334,22 @@ class _RecordPageState extends ConsumerState<RecordPage> {
         child: Center(child: Image.asset(Assets.mikan.path, width: 56.0)),
       ),
     );
-    return AppNetworkImage(
-      url,
+    // HtmlWidget measures its children with an unbounded height, so the widget
+    // has to size itself from the image's intrinsic aspect ratio. A bare
+    // AppNetworkImage (no width/height) expands to fill its parent and throws
+    // during layout, which blanks out the whole 概况简介 section — issue #82.
+    // Decode through pixa with an explicit target width instead, the same
+    // pattern used for the header cover above.
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    return ClipRRect(
       borderRadius: const BorderRadius.all(Radius.circular(12.0)),
-      placeholder: PixaPlaceholder.widget(placeholder),
-      errorBuilder: (_, __, ___) => placeholder,
+      child: Image(
+        image: pixaNetworkProvider(url, targetWidth: (screenWidth * dpr).round()),
+        fit: BoxFit.fitWidth,
+        frameBuilder: (_, child, frame, __) => frame == null ? placeholder : child,
+        errorBuilder: (_, __, ___) => placeholder,
+      ),
     );
   }
 }
