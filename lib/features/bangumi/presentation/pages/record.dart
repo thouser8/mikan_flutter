@@ -429,10 +429,15 @@ class _RecordPageState extends ConsumerState<RecordPage> {
         image: pixaNetworkProvider(url, targetWidth: (screenWidth * dpr).round()),
         fit: BoxFit.fitWidth,
         frameBuilder: (_, child, frame, __) => frame == null ? placeholder : child,
-        // A 16:9 block for a failed inline image tears the paragraph apart, so
-        // fall back to a compact label like the unsupported-format path above.
-        errorBuilder: (_, __, ___) => _buildIntroLinkLabel(
-          alt.isNotBlank ? alt!.trim() : '图片加载失败',
+        // WIP DIAGNOSTIC (temporary): retry through Flutter's own HttpClient and
+        // put both error messages on screen so the failure can be read off the
+        // device without adb.
+        errorBuilder: (_, error, ___) => _IntroImageFallback(
+          url: url,
+          alt: alt,
+          pixaError: error,
+          placeholder: placeholder,
+          maxWidth: screenWidth - 48.0,
         ),
       ),
     );
@@ -480,5 +485,48 @@ class SubscribeButton extends ConsumerWidget {
               onSubscriptionChanged();
             },
           );
+  }
+}
+
+/// WIP DIAGNOSTIC (temporary) — must be removed before this branch is merged.
+///
+/// Retries an 概况简介 image through Flutter's own `HttpClient` stack after pixa
+/// failed, and prints both failure messages on screen. Either the retry renders
+/// the image (pixa's Rust HTTP path is at fault) or the two messages say why
+/// neither stack can load it.
+class _IntroImageFallback extends StatelessWidget {
+  const _IntroImageFallback({
+    required this.url,
+    required this.alt,
+    required this.pixaError,
+    required this.placeholder,
+    required this.maxWidth,
+  });
+
+  final String url;
+  final String? alt;
+  final Object pixaError;
+  final Widget placeholder;
+  final double maxWidth;
+
+  String _head(Object error) {
+    final text = error.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    return text.length <= 220 ? text : '${text.substring(0, 220)}…';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Image.network(
+        url,
+        fit: BoxFit.fitWidth,
+        frameBuilder: (_, child, frame, __) => frame == null ? placeholder : child,
+        errorBuilder: (_, httpError, ___) => Text(
+          '${alt.isNotBlank ? alt!.trim() : 'img'}\n[pixa] ${_head(pixaError)}\n[http] ${_head(httpError)}',
+          style: const TextStyle(fontSize: 10.0, color: Color(0xFFB3261E)),
+        ),
+      ),
+    );
   }
 }
