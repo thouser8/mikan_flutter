@@ -1,0 +1,41 @@
+name: WIP Probe Image Hosts
+
+# 临时诊断：从 GitHub runner 侧探测 issue #82 相关图片源站的可达性与响应特征。
+# 只为拿事实，不构建、不签名、不发布。诊断完删除本文件。
+
+on:
+  push:
+    branches:
+      - fix/issue-82-intro-image-blank
+    paths:
+      - .github/workflows/wip-probe-images.yml
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: Probe image hosts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe
+        run: |
+          set +e
+          urls=(
+            "https://p.inari.site/kitauji/202610/07/Seitokai.png"
+            "https://p.inari.site/guest/23-02/06/63e0ffef840de.webp"
+            "https://mikanime.tv/images/SSWJ/sswj8_lg.jpg"
+            "https://badge.yae-sakura.moe/badge/nyaa.svg"
+          )
+          for u in "${urls[@]}"; do
+            echo "===== $u"
+            rm -f /tmp/out.bin /tmp/hdr.txt
+            curl -sS -L -m 40 -A "Mozilla/5.0" -D /tmp/hdr.txt -o /tmp/out.bin \
+              -w "code=%{http_code} type=%{content_type} size=%{size_download} ip=%{remote_ip} tls=%{ssl_verify_result} total=%{time_total}s\n" \
+              "$u"
+            echo "exit=$?"
+            echo "--- headers"
+            grep -iE "^(server|content-type|content-length|cf-cache-status|cf-ray|location|alt-svc):" /tmp/hdr.txt
+            echo "--- magic"
+            head -c 16 /tmp/out.bin | xxd | head -1
+            echo
+          done
