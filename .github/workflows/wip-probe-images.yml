@@ -1,6 +1,6 @@
 name: WIP Probe Image Hosts
 
-# 临时诊断：从 GitHub runner 侧探测 issue #82 相关图片源站的可达性与响应特征。
+# 临时诊断：从 GitHub runner 侧探测 issue #82 相关图片源站的行为差异。
 # 只为拿事实，不构建、不签名、不发布。诊断完删除本文件。
 
 on:
@@ -17,25 +17,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Probe
+      - name: Baseline
         run: |
           set +e
-          urls=(
-            "https://p.inari.site/kitauji/202610/07/Seitokai.png"
-            "https://p.inari.site/guest/23-02/06/63e0ffef840de.webp"
-            "https://mikanime.tv/images/SSWJ/sswj8_lg.jpg"
-            "https://badge.yae-sakura.moe/badge/nyaa.svg"
-          )
-          for u in "${urls[@]}"; do
-            echo "===== $u"
-            rm -f /tmp/out.bin /tmp/hdr.txt
-            curl -sS -L -m 40 -A "Mozilla/5.0" -D /tmp/hdr.txt -o /tmp/out.bin \
-              -w "code=%{http_code} type=%{content_type} size=%{size_download} ip=%{remote_ip} tls=%{ssl_verify_result} total=%{time_total}s\n" \
-              "$u"
-            echo "exit=$?"
-            echo "--- headers"
-            grep -iE "^(server|content-type|content-length|cf-cache-status|cf-ray|location|alt-svc):" /tmp/hdr.txt
-            echo "--- magic"
-            head -c 16 /tmp/out.bin | xxd | head -1
-            echo
-          done
+          u="https://p.inari.site/kitauji/202610/07/Seitokai.png"
+          echo "===== baseline (browser UA)"
+          curl -sS -L -m 40 -A "Mozilla/5.0" -o /tmp/o.bin -D /tmp/h.txt \
+            -w "code=%{http_code} type=%{content_type} size=%{size_download}\n" "$u"
+          grep -iE "^(content-type|cf-mitigated|location|server):" /tmp/h.txt
+
+      - name: Header variants
+        run: |
+          set +e
+          u="https://p.inari.site/kitauji/202610/07/Seitokai.png"
+          w="https://p.inari.site/guest/23-02/06/63e0ffef840de.webp"
+          probe() {
+            local label="$1"; shift
+            printf "%-42s " "$label"
+            curl -sS -L -m 30 "$@" -o /tmp/o.bin \
+              -w "code=%{http_code} type=%{content_type} size=%{size_download}\n"
+          }
+          echo "--- PNG"
+          probe "browser UA"               -A "Mozilla/5.0"                "$u"
+          probe "no UA header at all"      -H "User-Agent:"                "$u"
+          probe "empty UA"                 -A ""                           "$u"
+          probe "no UA + pixa accept"      -H "User-Agent:" -H "Accept: image/webp,image/*" "$u"
+          probe "no UA + accept + referer" -H "User-Agent:" -H "Accept: image/webp,image/*" -H "Referer: https://mikanime.tv/" "$u"
+          echo "--- WEBP"
+          probe "browser UA"               -A "Mozilla/5.0"                "$w"
+          probe "no UA header at all"      -H "User-Agent:"                "$w"
+          probe "no UA + pixa accept"      -H "User-Agent:" -H "Accept: image/webp,image/*" "$w"
+
+      - name: Body when rejected
+        run: |
+          set +e
+          u="https://p.inari.site/kitauji/202610/07/Seitokai.png"
+          curl -sS -L -m 30 -H "User-Agent:" -o /tmp/noua.bin -w "no-ua code=%{http_code} size=%{size_download}\n" "$u"
+          echo "--- first 400 bytes"
+          head -c 400 /tmp/noua.bin | tr -d '\0' | head -20
+          echo
