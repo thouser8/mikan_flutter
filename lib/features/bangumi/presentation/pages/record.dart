@@ -262,6 +262,12 @@ class _RecordPageState extends ConsumerState<RecordPage> {
             SelectionArea(
               child: HtmlWidget(
                 recordDetail.intro,
+                // Descriptions can carry relative links (`/Home/Search?...`), so
+                // let HtmlWidget resolve them against the active mirror. Only
+                // `<a href>` is affected: `<img>` is fully handled below by
+                // customWidgetBuilder. `tryParse` keeps a malformed mirror value
+                // from taking the page down at build time.
+                baseUrl: Uri.tryParse(MikanUrls.baseUrl),
                 onTapUrl: (url) {
                   url.launchAppAndCopy();
                   return true;
