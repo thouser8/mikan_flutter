@@ -1,0 +1,60 @@
+name: WIP Test APK (issue 82)
+
+# 临时工作流：只为验证 fix/issue-82-intro-image-blank 的界面改动。
+# 不签名、不发布、不碰 secrets。验证完删掉本文件即可。
+
+on:
+  push:
+    branches:
+      - fix/issue-82-intro-image-blank
+    paths:
+      - .github/workflows/wip-test-apk.yml
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build arm64 release apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Setup Rust Android target
+        run: rustup target add aarch64-linux-android
+
+      - name: Ensure debug keystore exists
+        run: |
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkey -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Flutter doctor
+        run: flutter --version && flutter doctor -v
+
+      - name: Build apk
+        run: |
+          flutter pub get
+          flutter build apk --target-platform android-arm64 --release --tree-shake-icons
+          ls -lh build/app/outputs/flutter-apk/
+
+      - name: Upload apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikan-arm64-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
