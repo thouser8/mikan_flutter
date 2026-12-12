@@ -9,6 +9,7 @@ on:
       - fix/issue-82-intro-image-blank
     paths:
       - .github/workflows/wip-test-apk.yml
+      - lib/**
   workflow_dispatch:
 
 jobs:
