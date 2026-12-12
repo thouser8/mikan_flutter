@@ -51,7 +51,16 @@ jobs:
 
       - name: Build apk
         run: |
+          # TEMP: pubspec says fjs ^3.3.0 + dependency_overrides flutter_rust_bridge 2.12.0.
+          # fjs 3.3.2 now hard-requires flutter_rust_bridge 2.13.0, so a fresh `pub get`
+          # pairs a 2.13.0-built native lib with a 2.12.0 Dart runtime -> the bridge
+          # version check aborts inside bootstrap(), before runApp(), and the app
+          # sticks on the native splash. Pin the fjs line the repo was tested with.
+          # Repo dependency declarations are left untouched for this throwaway build.
+          sed -i 's|^  fjs: .*|  fjs: 3.3.0|' pubspec.yaml
+          grep -n "fjs:" pubspec.yaml
           flutter pub get
+          flutter pub deps --style=compact | grep -Ei "fjs|flutter_rust_bridge" || true
           flutter build apk --target-platform android-arm64 --release --tree-shake-icons
           ls -lh build/app/outputs/flutter-apk/
 
