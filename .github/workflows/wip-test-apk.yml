@@ -28,6 +28,9 @@ jobs:
       - name: Setup flutter
         uses: subosito/flutter-action@v2
         with:
+          # Pinned to .fvmrc — latest stable (3.50.x) requires Gradle 9.3.1+
+          # while the repo ships gradle 8.14.5.
+          flutter-version: '3.47.1'
           channel: stable
 
       - name: Setup Rust Android target
