@@ -49,6 +49,10 @@ jobs:
       - name: Flutter doctor
         run: flutter --version && flutter doctor -v
 
+      - name: Analyze
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos 2>&1 | tail -40
+
       - name: Build apk
         run: |
           # TEMP: pubspec says fjs ^3.3.0 + dependency_overrides flutter_rust_bridge 2.12.0.
